@@ -1,0 +1,40 @@
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Python virtual environments
+dermasense_env/
+.venv/
+venv/
+env/
+
+# Python cache
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Frontend dependencies and build output
+node_modules/
+frontend/node_modules/
+frontend/dist/
+
+# IDE settings
+.vscode/
+
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Model artefacts
+*.keras
+*.h5
+*.pkl
+*.joblib
+
+# Operating system files
+.DS_Store
+Thumbs.db
