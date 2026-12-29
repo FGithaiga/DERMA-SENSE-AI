@@ -1,0 +1,41 @@
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1797759458.720763   22620 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1797759465.253077   22620 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+DERMA-SENSE AI RAG SERVICE READY
+Knowledge documents: 6
+Vector shape: (6, 395)
+Retrieval method: TF-IDF
+AI model: gemini-3.8-flash
+DERMA-SENSE AI PRODUCT CATALOGUE READY
+Total products: 6
+
+Products by brand:
+brand
+CeraVe            2
+COSRX             2
+Purito Seoul      1
+La Roche-Posay    1
+Name: count, dtype: int64
+
+Products by category:
+category
+moisturizer    4
+cleanser       2
+Name: count, dtype: int64
+
+Demo products: 0
+
+Product links:
+DS001 - https://purito.com/product/mighty-bamboo-panthenol-cream/?sort=moisturizer
+DS002 - https://www.laroche-posay.us/our-products/face/face-moisturizer/toleriane-double-repair-face-moisturizer-tolerianedoublerepair.html
+DS003 - https://www.cerave.com/skincare/moisturizers/pm-facial-moisturizing-lotion
+DS004 - https://www.cosrx.com/products/the-ceramide-skin-barrier-moisturizer
+DS005 - https://africa.cerave.com/en/our-products/cleansers/hydrating-cleanser
+DS006 - https://www.cosrx.com/products/low-pH-good-morning-gel-cleanser
+DERMA-SENSE SKIN PROGRESS SERVICE READY
+Database: C:\Users\User\Documents\PROJECTS\DERMA-SENSE-AI\database\dermasense_progress.db
+Application loaded: True
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+AttributeError: '_IncludedRouter' object has no attribute 'path'

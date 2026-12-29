@@ -7,7 +7,12 @@ import "../App.css";
 function Auth() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { login, register } = useAuth();
+
+  const {
+    login,
+    register,
+    checkUsernameAvailability,
+  } = useAuth();
 
   const page = location.pathname === "/register" ? "signup" : "login";
 
@@ -25,10 +30,61 @@ function Auth() {
   const [message, setMessage] = useState(
     location.state?.message || ""
   );
+
   const [messageType, setMessageType] = useState(
     location.state?.messageType || ""
   );
+
   const [loading, setLoading] = useState(false);
+  const [usernameChecking, setUsernameChecking] = useState(false);
+  const [usernameStatus, setUsernameStatus] = useState("");
+  const [usernameAvailable, setUsernameAvailable] = useState(null);
+
+  const usernamePrefixes = [
+    "Glow",
+    "Velvet",
+    "Dewy",
+    "Bloom",
+    "Luna",
+    "Radiant",
+    "Petal",
+    "Aura",
+    "Honey",
+    "Cloud",
+    "Blush",
+    "Silk",
+    "Pearl",
+    "Golden",
+    "Serene",
+    "Rose",
+    "Crystal",
+    "Dream",
+    "Flora",
+    "Ivory",
+  ];
+
+  const usernameSuffixes = [
+    "Muse",
+    "Bloom",
+    "Aura",
+    "Theory",
+    "Whisper",
+    "Dream",
+    "Canvas",
+    "Petals",
+    "Glow",
+    "Haven",
+    "Beauty",
+    "Soul",
+    "Garden",
+    "Charm",
+    "Diary",
+    "Essence",
+    "Glow",
+    "Studio",
+    "Magic",
+    "Radiance",
+  ];
 
   useEffect(() => {
     if (location.state?.message) {
@@ -47,6 +103,11 @@ function Auth() {
     setMessageType(type);
   };
 
+  const resetUsernameStatus = () => {
+    setUsernameStatus("");
+    setUsernameAvailable(null);
+  };
+
   const switchPage = (nextPage) => {
     setMessage("");
     setUsername("");
@@ -55,18 +116,96 @@ function Auth() {
     setConfirmPassword("");
     setFullName("");
     setAgreeTerms(false);
+    setRememberMe(false);
     setShowPassword(false);
     setShowConfirmPassword(false);
+    resetUsernameStatus();
 
     navigate(nextPage === "signup" ? "/register" : "/login");
+  };
+
+  // Generate creative username suggestions.
+  const generateUsername = () => {
+    let suggestion = "";
+
+    do {
+      const prefix =
+        usernamePrefixes[
+          Math.floor(Math.random() * usernamePrefixes.length)
+        ];
+
+      const suffix =
+        usernameSuffixes[
+          Math.floor(Math.random() * usernameSuffixes.length)
+        ];
+
+      suggestion = `${prefix}${suffix}`;
+    } while (
+      suggestion.toLowerCase() === username.trim().toLowerCase()
+    );
+
+    setUsername(suggestion);
+    resetUsernameStatus();
+    setMessage("");
+  };
+
+  // Check username availability with the backend.
+  const handleUsernameCheck = async () => {
+    const value = username.trim();
+
+    if (!value) {
+      resetUsernameStatus();
+      return false;
+    }
+
+    const usernamePattern = /^[a-zA-Z0-9_]{3,30}$/;
+
+    if (!usernamePattern.test(value)) {
+      setUsernameAvailable(false);
+      setUsernameStatus(
+        "Use 3–30 letters, numbers or underscores."
+      );
+      return false;
+    }
+
+    setUsernameChecking(true);
+    setUsernameStatus("Checking username...");
+    setUsernameAvailable(null);
+
+    try {
+      const result = await checkUsernameAvailability(value);
+
+      if (result.available) {
+        setUsernameAvailable(true);
+        setUsernameStatus("Username is available!");
+        return true;
+      }
+
+      setUsernameAvailable(false);
+      setUsernameStatus(
+        "Username is already taken. Try another."
+      );
+
+      return false;
+    } catch (error) {
+      setUsernameAvailable(null);
+      setUsernameStatus(
+        error.message || "Unable to check username availability."
+      );
+
+      return false;
+    } finally {
+      setUsernameChecking(false);
+    }
   };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
     setMessage("");
 
-    if (loading) return;
+    if (loading || usernameChecking) return;
 
+    // Registration validation.
     if (page === "signup" && !fullName.trim()) {
       return showFeedback("Please enter your full name.");
     }
@@ -77,28 +216,30 @@ function Auth() {
       );
     }
 
-    if (!username.trim()) {
-      return showFeedback("Please enter your username.");
-    }
-
-    const usernamePattern = /^[a-zA-Z0-9_]{3,30}$/;
-
-    if (!usernamePattern.test(username.trim())) {
-      return showFeedback(
-        "Your username must contain 3–30 letters, numbers or underscores."
-      );
-    }
-
+    // Username is required only during registration.
     if (page === "signup") {
-      if (!email.trim()) {
-        return showFeedback("Please enter your email address.");
+      if (!username.trim()) {
+        return showFeedback("Please enter your username.");
       }
 
-      const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      const usernamePattern = /^[a-zA-Z0-9_]{3,30}$/;
 
-      if (!emailPattern.test(email)) {
-        return showFeedback("Please enter a valid email address.");
+      if (!usernamePattern.test(username.trim())) {
+        return showFeedback(
+          "Your username must contain 3–30 letters, numbers or underscores."
+        );
       }
+    }
+
+    // Email is required for both login and registration.
+    if (!email.trim()) {
+      return showFeedback("Please enter your email address.");
+    }
+
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    if (!emailPattern.test(email.trim())) {
+      return showFeedback("Please enter a valid email address.");
     }
 
     if (!password) {
@@ -117,7 +258,18 @@ function Auth() {
       }
 
       if (!agreeTerms) {
-        return showFeedback("Please accept the terms to continue.");
+        return showFeedback(
+          "Please accept the terms to continue."
+        );
+      }
+
+      // Verify username availability before registration.
+      const available = await handleUsernameCheck();
+
+      if (!available) {
+        return showFeedback(
+          "Please choose an available username before creating your account."
+        );
       }
     }
 
@@ -136,7 +288,7 @@ function Auth() {
           replace: true,
           state: {
             message:
-              "Your account has been created successfully. You can now sign in using your username.",
+              "Your account has been created successfully. You can now sign in using your email address.",
             messageType: "success",
           },
         });
@@ -144,8 +296,9 @@ function Auth() {
         return;
       }
 
+      // Login using email and password.
       await login({
-        username: username.trim().toLowerCase(),
+        email: email.trim().toLowerCase(),
         password,
         rememberMe,
       });
@@ -168,7 +321,11 @@ function Auth() {
   };
 
   return (
-    <main className="auth-page">
+    <main
+      className={`auth-page ${
+        page === "login" ? "login-page" : "signup-page"
+      }`}
+    >
       <div className="auth-background-shape shape-one"></div>
       <div className="auth-background-shape shape-two"></div>
 
@@ -212,6 +369,7 @@ function Auth() {
               {page === "signup" && (
                 <div className="input-group">
                   <label htmlFor="fullName">Full name</label>
+
                   <input
                     id="fullName"
                     type="text"
@@ -224,49 +382,77 @@ function Auth() {
                 </div>
               )}
 
-              <div className="input-group">
-                <label htmlFor="username">Username</label>
-
-                <div className="input-wrapper">
-                  <span className="input-icon">@</span>
-
-                  <input
-                    id="username"
-                    type="text"
-                    placeholder="Enter your username"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    autoComplete="username"
-                    minLength={3}
-                    maxLength={30}
-                    required
-                  />
-                </div>
-
-                {page === "signup" && (
-                  <small>Use 3–30 letters, numbers or underscores.</small>
-                )}
-              </div>
-
               {page === "signup" && (
                 <div className="input-group">
-                  <label htmlFor="email">Email address</label>
+                  <label htmlFor="username">Choose a username</label>
 
                   <div className="input-wrapper">
-                    <span className="input-icon">✉</span>
+                    <span className="input-icon">@</span>
 
                     <input
-                      id="email"
-                      type="email"
-                      placeholder="you@example.com"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      autoComplete="email"
+                      id="username"
+                      type="text"
+                      placeholder="Choose your username"
+                      value={username}
+                      onChange={(e) => {
+                        setUsername(e.target.value);
+                        resetUsernameStatus();
+                      }}
+                      onBlur={handleUsernameCheck}
+                      autoComplete="username"
+                      minLength={3}
+                      maxLength={30}
                       required
                     />
                   </div>
+
+                  <button
+                    type="button"
+                    className="text-link"
+                    onClick={generateUsername}
+                  >
+                    Suggest a username
+                  </button>
+
+                  <small>
+                    Use 3–30 letters, numbers or underscores.
+                  </small>
+
+                  {usernameStatus && (
+                    <small
+                      role="status"
+                      style={{
+                        color:
+                          usernameAvailable === true
+                            ? "#2e8b57"
+                            : usernameAvailable === false
+                              ? "#c0392b"
+                              : "inherit",
+                      }}
+                    >
+                      {usernameStatus}
+                    </small>
+                  )}
                 </div>
               )}
+
+              <div className="input-group">
+                <label htmlFor="email">Email address</label>
+
+                <div className="input-wrapper">
+                  <span className="input-icon">✉</span>
+
+                  <input
+                    id="email"
+                    type="email"
+                    placeholder="you@example.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    autoComplete="email"
+                    required
+                  />
+                </div>
+              </div>
 
               <div className="input-group">
                 <label htmlFor="password">Password</label>
@@ -352,6 +538,7 @@ function Auth() {
                         setRememberMe(e.target.checked)
                       }
                     />
+
                     <span>Remember me</span>
                   </label>
 
@@ -372,6 +559,7 @@ function Auth() {
                       setAgreeTerms(e.target.checked)
                     }
                   />
+
                   <span>
                     I agree to the terms and privacy policy.
                   </span>
@@ -390,15 +578,15 @@ function Auth() {
               <button
                 type="submit"
                 className="submit-button"
-                disabled={loading}
+                disabled={loading || usernameChecking}
               >
-                {loading
+                {loading || usernameChecking
                   ? "Please wait..."
                   : page === "login"
                     ? "Sign In"
                     : "Create Account"}
 
-                {!loading && <span>→</span>}
+                {!loading && !usernameChecking && <span>→</span>}
               </button>
 
             </form>
@@ -407,6 +595,7 @@ function Auth() {
               {page === "login" ? (
                 <>
                   Don't have an account?
+
                   <button
                     type="button"
                     onClick={() => switchPage("signup")}
@@ -417,6 +606,7 @@ function Auth() {
               ) : (
                 <>
                   Already have an account?
+
                   <button
                     type="button"
                     onClick={() => switchPage("login")}
@@ -439,6 +629,7 @@ function Auth() {
               <span className="visual-tag">
                 YOUR SKIN, YOUR STORY
               </span>
+
               <span className="sparkle">✦</span>
             </div>
 

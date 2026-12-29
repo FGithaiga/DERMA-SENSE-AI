@@ -4,13 +4,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, model_validator
 
 
-SkinType = Literal[
-    "combination",
-    "dry",
-    "normal",
-    "oily"
-]
-
+SkinType = Literal["combination", "dry", "normal", "oily"]
 AssessmentMethod = Literal["ai", "manual"]
 
 FacialRegion = Literal[
@@ -21,7 +15,7 @@ FacialRegion = Literal[
     "right_cheek",
     "eye_area",
     "jawline",
-    "full_face"
+    "full_face",
 ]
 
 
@@ -58,6 +52,7 @@ class AssessmentRecord(BaseModel):
     concerns: list[str]
     affected_regions: list[str] = Field(default_factory=list)
     notes: str
+    image_url: str | None = None
 
 
 class SavedAssessmentResponse(BaseModel):

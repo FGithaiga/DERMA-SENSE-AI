@@ -7,6 +7,8 @@ from backend.app.routes.chat import router as chat_router
 from backend.app.routes.products import router as products_router
 from backend.app.routes.progress import router as progress_router
 from backend.app.routes.auth import router as auth_router
+from backend.app.routes.routine import router as routine_router
+from backend.app.routes.product_identification import router as product_identification_router
 
 
 app = FastAPI(
@@ -34,6 +36,8 @@ app.include_router(chat_router)
 app.include_router(products_router)
 app.include_router(progress_router)
 app.include_router(auth_router)
+app.include_router(routine_router)
+app.include_router(product_identification_router)
 
 
 @app.get("/")

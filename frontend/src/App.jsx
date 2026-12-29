@@ -6,16 +6,16 @@ import Auth from "./pages/Auth";
 import Dashboard from "./pages/Dashboard";
 import Assessment from "./pages/Assessment";
 import Progress from "./pages/Progress";
+import MySkinProfile from "./pages/MySkinProfile";
 import Products from "./pages/Products";
+import Routine from "./pages/Routine";
+import Settings from "./pages/Settings";
+import Chat from "./pages/Chat";
 
 import { AuthProvider, useAuth } from "./context/AuthContext";
 
 function LoadingScreen() {
-  return (
-    <div className="loading-screen">
-      Loading...
-    </div>
-  );
+  return <div className="loading-screen">Loading...</div>;
 }
 
 function ProtectedRoute({ children }) {
@@ -49,6 +49,7 @@ function PublicRoute({ children }) {
 function AppRoutes() {
   return (
     <Routes>
+      {/* Public pages */}
       <Route path="/" element={<Home />} />
 
       <Route
@@ -69,6 +70,7 @@ function AppRoutes() {
         }
       />
 
+      {/* Protected application pages */}
       <Route
         path="/dashboard"
         element={
@@ -83,6 +85,15 @@ function AppRoutes() {
         element={
           <ProtectedRoute>
             <Assessment />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/profile"
+        element={
+          <ProtectedRoute>
+            <MySkinProfile />
           </ProtectedRoute>
         }
       />
@@ -105,6 +116,35 @@ function AppRoutes() {
         }
       />
 
+      <Route
+        path="/routine"
+        element={
+          <ProtectedRoute>
+            <Routine />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Lumi AI Assistant */}
+      <Route
+        path="/chat"
+        element={
+          <ProtectedRoute>
+            <Chat />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/settings"
+        element={
+          <ProtectedRoute>
+            <Settings />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Unknown routes */}
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

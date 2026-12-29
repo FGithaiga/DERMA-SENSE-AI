@@ -2,7 +2,6 @@
 from backend.app.data.product_catalogue import products_df
 
 
-# Standardise different ways users may describe the same concern.
 CONCERN_ALIASES = {
     "dry skin": "dryness",
     "dryness": "dryness",
@@ -40,8 +39,7 @@ def normalise_concern(concern):
 def recommend_skincare_products(
     skin_type,
     concerns=None,
-    excluded_ingredients=None,
-    top_n=5
+    excluded_ingredients=None
 ):
     supported_skin_types = [
         "normal",
@@ -55,22 +53,19 @@ def recommend_skincare_products(
     if skin_type not in supported_skin_types:
         raise ValueError("Unsupported skin type.")
 
-    if top_n < 1 or top_n > 20:
-        raise ValueError("top_n must be between 1 and 20.")
-
     concerns = concerns or []
     excluded_ingredients = excluded_ingredients or []
 
     concerns = [
         normalise_concern(item)
         for item in concerns
-        if item.strip()
+        if isinstance(item, str) and item.strip()
     ]
 
     excluded_ingredients = [
         item.lower().strip()
         for item in excluded_ingredients
-        if item.strip()
+        if isinstance(item, str) and item.strip()
     ]
 
     recommendations = []
@@ -89,8 +84,7 @@ def recommend_skincare_products(
             for item in product["target_concerns"]
         ]
 
-        # Exclude products containing ingredients
-        # the user wants to avoid.
+        # Exclude products containing user-excluded ingredients.
         if any(
             excluded in ingredient
             for excluded in excluded_ingredients
@@ -101,21 +95,22 @@ def recommend_skincare_products(
         score = 0
         reasons = []
 
-        # Skin type compatibility.
+        # Skin type suitability.
         if skin_type in suitable_types:
             score += 5
             reasons.append(
                 "Suitable for the selected skin type."
             )
+        else:
+            continue
 
-        # Concern compatibility.
+        # Match selected skin concerns.
         matched_concerns = [
-            concern for concern in set(concerns)
+            concern
+            for concern in set(concerns)
             if concern in product_concerns
         ]
 
-        # When concerns are selected, only recommend
-        # products matching at least one selected concern.
         if concerns and not matched_concerns:
             continue
 
@@ -126,19 +121,15 @@ def recommend_skincare_products(
                 f"Matches the selected concern: {concern}."
             )
 
-        # Do not recommend products incompatible
-        # with the selected skin type.
-        if skin_type not in suitable_types:
-            continue
-
-        if score == 0:
-            continue
-
         recommendations.append({
             "product_id": product["product_id"],
             "product": product["name"],
             "category": product["category"],
             "brand": product["brand"],
+
+            # Include the product image URL in the API response.
+            "image_url": product["image_url"],
+
             "score": score,
             "reasons": reasons,
             "ingredients": product["ingredients"],
@@ -154,4 +145,4 @@ def recommend_skincare_products(
         reverse=True
     )
 
-    return recommendations[:top_n]
+    return recommendations

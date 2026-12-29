@@ -16,6 +16,7 @@ products_data = [
         "name": "Mighty Bamboo Panthenol Cream",
         "category": "moisturizer",
         "brand": "Purito Seoul",
+        "image_url": "https://kaneen.com/media/catalog/product/P/U/PURITO-Seoul-Mighty-Bamboo-Panthenol-Cream-100-ml-1.png?auto=webp&fit=cover&format=png&height=800&width=640",
         "suitable_skin_types": [
             "normal", "dry", "combination",
             "combination_dry_normal"
@@ -43,6 +44,7 @@ products_data = [
         "name": "Toleriane Double Repair Face Moisturizer",
         "category": "moisturizer",
         "brand": "La Roche-Posay",
+        "image_url": "https://hips.hearstapps.com/vader-prod.s3.amazonaws.com/1669825982-la-roche-posay-double-repair-moisturizer-1669825953.png?crop=0.668xw%3A1.00xh%3B0.155xw",
         "suitable_skin_types": ALL_SKIN_TYPES,
         "target_concerns": [
             "dryness", "dehydration", "sensitivity",
@@ -66,6 +68,7 @@ products_data = [
         "name": "PM Facial Moisturizing Lotion",
         "category": "moisturizer",
         "brand": "CeraVe",
+        "image_url": "https://media.ulta.com/i/ulta/2254422?fmt=auto&h=1080&w=1080",
         "suitable_skin_types": ALL_SKIN_TYPES,
         "target_concerns": [
             "dryness", "dehydration", "oiliness",
@@ -90,6 +93,7 @@ products_data = [
         "name": "The Ceramide Skin Barrier Moisturizer",
         "category": "moisturizer",
         "brand": "COSRX",
+        "image_url": "https://i5.walmartimages.com/seo/COSRX-The-Ceramide-Skin-Barrier-Moisturizer-2-7-oz_c54e8334-b606-4ea2-bad1-f4930c5128fc.1355cb7f2752ccd85d3c0edab26383ce.jpeg",
         "suitable_skin_types": [
             "normal", "dry", "combination",
             "combination_dry_normal"
@@ -118,6 +122,7 @@ products_data = [
         "name": "Hydrating Facial Cleanser",
         "category": "cleanser",
         "brand": "CeraVe",
+        "image_url": "https://i5.walmartimages.com/seo/CeraVe-Hydrating-Facial-Cleanser-Daily-Face-Wash-for-Normal-to-Dry-Skin-12-fl-oz_816d7d00-d5cd-4f13-9ec2-aaae4e0c7260.cb967bb8b833b9aff1a6fd7979cf5687.jpeg?odnBg=FFFFFF&odnHeight=640&odnWidth=640",
         "suitable_skin_types": [
             "normal", "dry", "combination",
             "combination_dry_normal"
@@ -145,6 +150,7 @@ products_data = [
         "name": "Low pH Good Morning Gel Cleanser",
         "category": "cleanser",
         "brand": "COSRX",
+        "image_url": "https://static.wixstatic.com/media/c3f7ce_080d28ccbd584c0caa760f3ebfcc7a6a~mv2.png/v1/fill/w_800%2Ch_800%2Cal_c%2Cq_90%2Cenc_auto/c3f7ce_080d28ccbd584c0caa760f3ebfcc7a6a~mv2.png",
         "suitable_skin_types": ALL_SKIN_TYPES,
         "target_concerns": [
             "oiliness", "acne", "texture",
@@ -178,6 +184,6 @@ print(products_df["category"].value_counts())
 
 print("\nDemo products:", products_df["demo_item"].sum())
 
-print("\nProduct links:")
+print("\nProduct image URLs:")
 for _, product in products_df.iterrows():
-    print(product["product_id"], "-", product["product_url"])
+    print(product["product_id"], "-", product["image_url"])

@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
@@ -11,6 +11,10 @@ import {
   LoaderCircle,
   Save,
   ScanFace,
+  ImagePlus,
+  RotateCcw,
+  Sun,
+  ShieldCheck,
 } from "lucide-react";
 
 import { useAuth } from "../context/AuthContext";
@@ -40,6 +44,26 @@ const SKIN_TYPES = [
   "oily",
 ];
 
+const FACIAL_REGIONS = [
+  { value: "forehead", label: "Forehead" },
+  { value: "eye_area", label: "Eye area" },
+  { value: "nose", label: "Nose" },
+  { value: "left_cheek", label: "Left cheek" },
+  { value: "right_cheek", label: "Right cheek" },
+  { value: "jawline", label: "Jawline" },
+  { value: "chin", label: "Chin" },
+  { value: "full_face", label: "Full face" },
+];
+
+const SKIN_CONCERNS = [
+  "Acne",
+  "Hyperpigmentation",
+  "Fine lines",
+  "Redness",
+  "Dryness",
+  "Sensitivity",
+];
+
 function formatSkinType(value) {
   if (!value) return "Unknown";
 
@@ -52,11 +76,19 @@ function Assessment() {
   const navigate = useNavigate();
   const { token } = useAuth();
 
+  const videoRef = useRef(null);
+  const cameraStreamRef = useRef(null);
+
   const [selectedFile, setSelectedFile] = useState(null);
   const [preview, setPreview] = useState(null);
   const [assessment, setAssessment] = useState(null);
 
+  const [inputMode, setInputMode] = useState(null);
+  const [cameraActive, setCameraActive] = useState(false);
+  const [cameraLoading, setCameraLoading] = useState(false);
+
   const [concerns, setConcerns] = useState([]);
+  const [affectedRegions, setAffectedRegions] = useState([]);
   const [notes, setNotes] = useState("");
 
   const [loading, setLoading] = useState(false);
@@ -66,6 +98,31 @@ function Assessment() {
   const [success, setSuccess] = useState("");
   const [saved, setSaved] = useState(false);
 
+  // Release the camera when the page is closed or unmounted.
+  useEffect(() => {
+    return () => {
+      if (cameraStreamRef.current) {
+        cameraStreamRef.current
+          .getTracks()
+          .forEach((track) => track.stop());
+
+        cameraStreamRef.current = null;
+      }
+    };
+  }, []);
+
+  // Attach the camera stream after the video element is rendered.
+  useEffect(() => {
+    if (cameraActive && videoRef.current && cameraStreamRef.current) {
+      videoRef.current.srcObject = cameraStreamRef.current;
+
+      videoRef.current.play().catch(() => {
+        setError("Unable to start the camera preview.");
+      });
+    }
+  }, [cameraActive]);
+
+  // Release old image preview URLs.
   useEffect(() => {
     return () => {
       if (preview) {
@@ -76,7 +133,7 @@ function Assessment() {
 
   const validateImage = (file) => {
     if (!file) {
-      return "Please select an image.";
+      return "Please select or capture an image.";
     }
 
     const extension = file.name
@@ -88,7 +145,7 @@ function Assessment() {
       !ALLOWED_TYPES.includes(file.type) ||
       !ALLOWED_EXTENSIONS.includes(extension)
     ) {
-      return "Please upload a JPG, JPEG, PNG or WEBP image.";
+      return "Please use a JPG, JPEG, PNG or WEBP image.";
     }
 
     if (file.size > MAX_FILE_SIZE) {
@@ -102,21 +159,11 @@ function Assessment() {
     return null;
   };
 
-  const handleFileSelection = (event) => {
-    const file = event.target.files?.[0];
-
-    setError("");
-    setSuccess("");
-    setAssessment(null);
-    setSaved(false);
-
-    if (!file) return;
-
+  const processImageFile = (file) => {
     const validationError = validateImage(file);
 
     if (validationError) {
       setError(validationError);
-      event.target.value = "";
       return;
     }
 
@@ -128,9 +175,8 @@ function Assessment() {
         image.width < MIN_IMAGE_DIMENSION ||
         image.height < MIN_IMAGE_DIMENSION
       ) {
-        setError("Image dimensions must be at least 64 × 64 pixels.");
         URL.revokeObjectURL(imageUrl);
-        event.target.value = "";
+        setError("Image dimensions must be at least 64 × 64 pixels.");
         return;
       }
 
@@ -138,23 +184,167 @@ function Assessment() {
         image.width > MAX_IMAGE_DIMENSION ||
         image.height > MAX_IMAGE_DIMENSION
       ) {
-        setError("Image dimensions must not exceed 6000 × 6000 pixels.");
         URL.revokeObjectURL(imageUrl);
-        event.target.value = "";
+        setError("Image dimensions must not exceed 6000 × 6000 pixels.");
         return;
       }
 
       setSelectedFile(file);
       setPreview(imageUrl);
+      setAssessment(null);
+      setSaved(false);
+      setSuccess("");
+      setError("");
     };
 
     image.onerror = () => {
       URL.revokeObjectURL(imageUrl);
       setError("The selected file could not be read as an image.");
-      event.target.value = "";
     };
 
     image.src = imageUrl;
+  };
+
+  const stopCamera = () => {
+    if (cameraStreamRef.current) {
+      cameraStreamRef.current
+        .getTracks()
+        .forEach((track) => track.stop());
+
+      cameraStreamRef.current = null;
+    }
+
+    setCameraActive(false);
+    setCameraLoading(false);
+  };
+
+  const startCamera = async () => {
+    setError("");
+    setSuccess("");
+    setAssessment(null);
+    setSaved(false);
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setError(
+        "Your browser does not support camera access. Please use the photo upload option."
+      );
+      return;
+    }
+
+    setCameraLoading(true);
+    setInputMode("camera");
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: {
+          facingMode: "user",
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+        },
+      });
+
+      cameraStreamRef.current = stream;
+      setCameraActive(true);
+    } catch (err) {
+      let message = "Unable to access your camera.";
+
+      if (
+        err.name === "NotAllowedError" ||
+        err.name === "PermissionDeniedError"
+      ) {
+        message =
+          "Camera permission was denied. Please allow camera access in your browser settings.";
+      } else if (
+        err.name === "NotFoundError" ||
+        err.name === "DevicesNotFoundError"
+      ) {
+        message =
+          "No camera was found on your device. Please use the photo upload option.";
+      } else if (err.name === "NotReadableError") {
+        message =
+          "Your camera may already be in use by another application.";
+      }
+
+      setError(message);
+      setInputMode(null);
+    } finally {
+      setCameraLoading(false);
+    }
+  };
+
+  const capturePhoto = () => {
+    const video = videoRef.current;
+
+    if (!video || !video.videoWidth || !video.videoHeight) {
+      setError("The camera is not ready. Please try again.");
+      return;
+    }
+
+    const canvas = document.createElement("canvas");
+
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+
+    const context = canvas.getContext("2d");
+
+    if (!context) {
+      setError("Unable to capture the image. Please try again.");
+      return;
+    }
+
+    // Mirror the image to match the front-camera preview.
+    context.translate(canvas.width, 0);
+    context.scale(-1, 1);
+
+    context.drawImage(
+      video,
+      0,
+      0,
+      canvas.width,
+      canvas.height
+    );
+
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) {
+          setError("Unable to process the captured image.");
+          return;
+        }
+
+        const file = new File(
+          [blob],
+          `dermasense-scan-${Date.now()}.jpg`,
+          { type: "image/jpeg" }
+        );
+
+        stopCamera();
+
+        setInputMode("camera");
+        processImageFile(file);
+      },
+      "image/jpeg",
+      0.92
+    );
+  };
+
+  const handleFileSelection = (event) => {
+    const file = event.target.files?.[0];
+
+    stopCamera();
+
+    setInputMode("upload");
+    setError("");
+    setSuccess("");
+    setAssessment(null);
+    setSaved(false);
+
+    if (!file) return;
+
+    processImageFile(file);
+
+    // Allow selecting the same image again.
+    event.target.value = "";
   };
 
   const removeImage = () => {
@@ -164,12 +354,23 @@ function Assessment() {
     setError("");
     setSuccess("");
     setSaved(false);
+  };
 
-    const input = document.getElementById("skin-image");
+  const resetAssessment = () => {
+    stopCamera();
 
-    if (input) {
-      input.value = "";
-    }
+    setSelectedFile(null);
+    setPreview(null);
+    setAssessment(null);
+
+    setConcerns([]);
+    setAffectedRegions([]);
+    setNotes("");
+
+    setInputMode(null);
+    setError("");
+    setSuccess("");
+    setSaved(false);
   };
 
   const handleConcernChange = (concern) => {
@@ -182,9 +383,27 @@ function Assessment() {
     setSaved(false);
   };
 
+  const handleRegionChange = (region) => {
+    setAffectedRegions((previous) => {
+      if (region === "full_face") {
+        return previous.includes("full_face") ? [] : ["full_face"];
+      }
+
+      const withoutFullFace = previous.filter(
+        (item) => item !== "full_face"
+      );
+
+      return withoutFullFace.includes(region)
+        ? withoutFullFace.filter((item) => item !== region)
+        : [...withoutFullFace, region];
+    });
+
+    setSaved(false);
+  };
+
   const handlePrediction = async () => {
     if (!selectedFile) {
-      setError("Please select a facial image first.");
+      setError("Please capture or select a facial image first.");
       return;
     }
 
@@ -196,7 +415,6 @@ function Assessment() {
 
     try {
       const formData = new FormData();
-
       formData.append("file", selectedFile);
 
       const result = await apiRequest(
@@ -251,6 +469,8 @@ function Assessment() {
             probabilities: assessment.probabilities,
             concerns,
             notes,
+            assessment_method: "ai",
+            affected_regions: affectedRegions,
           }),
         },
         token
@@ -279,10 +499,19 @@ function Assessment() {
     <main className="assessment-page">
       <style>{`
         .assessment-page {
+          --assessment-purple: #7042A0;
+          --assessment-purple-dark: #58317F;
+          --assessment-purple-light: #EEE5F8;
+          --assessment-purple-soft: #F7F2FC;
+          --assessment-border: #E3D5F0;
+          --assessment-text: #30213D;
+          --assessment-muted: #766A82;
+
           min-height: 100vh;
-          padding: 40px 24px;
-          background: #F5F1F8;
-          color: #35283F;
+          box-sizing: border-box;
+          padding: 20px 24px;
+          background: #F3ECFA;
+          color: var(--assessment-text);
           font-family: 'DM Sans', sans-serif;
         }
 
@@ -295,47 +524,235 @@ function Assessment() {
         .assessment-back {
           display: inline-flex;
           align-items: center;
-          gap: 8px;
-          margin-bottom: 28px;
-          border: none;
-          background: none;
-          color: #76558F;
-          font-weight: 600;
+          gap: 7px;
+          margin-bottom: 14px;
+          padding: 7px 11px;
+          border: 1px solid var(--assessment-border);
+          border-radius: 8px;
+          background: #FFFFFF;
+          color: var(--assessment-purple);
+          font-size: 13px;
+          font-weight: 700;
           cursor: pointer;
         }
 
+        .assessment-back:hover {
+          background: var(--assessment-purple-light);
+          color: var(--assessment-purple-dark);
+        }
+
         .assessment-heading {
-          margin-bottom: 30px;
+          margin-bottom: 18px;
         }
 
         .assessment-heading h1 {
-          margin: 0 0 10px;
-          font-size: 32px;
-          color: #35283F;
+          margin: 0 0 5px;
+          font-size: 28px;
+          font-weight: 800;
+          letter-spacing: -0.5px;
+          color: var(--assessment-purple-dark);
         }
 
         .assessment-heading p {
-          color: #756A7D;
-          line-height: 1.6;
+          margin: 0;
+          color: var(--assessment-muted);
+          font-size: 14px;
+          line-height: 1.5;
         }
 
         .assessment-card {
-          padding: 30px;
-          margin-bottom: 24px;
+          padding: 20px 24px;
+          margin-bottom: 14px;
           background: #FFFFFF;
-          border: 1px solid #E8E0EF;
-          border-radius: 18px;
+          border: 1px solid var(--assessment-border);
+          border-radius: 14px;
+          box-shadow: 0 3px 12px rgba(91, 52, 126, 0.04);
         }
 
         .assessment-card h2 {
-          margin: 0 0 10px;
-          font-size: 20px;
+          margin: 0 0 6px;
+          font-size: 18px;
+          font-weight: 750;
+          color: var(--assessment-purple-dark);
         }
 
         .assessment-muted {
-          color: #756A7D;
+          margin-top: 5px;
+          margin-bottom: 5px;
+          color: var(--assessment-muted);
+          font-size: 13px;
+          line-height: 1.5;
+        }
+
+        .method-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 14px;
+          margin-top: 16px;
+        }
+
+        .method-card {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          min-height: 180px;
+          padding: 20px;
+          border: 1px solid var(--assessment-border);
+          border-radius: 12px;
+          background: var(--assessment-purple-soft);
+          text-align: center;
+          transition: border-color 0.2s, background 0.2s;
+        }
+
+        .method-card:hover {
+          border-color: var(--assessment-purple);
+          background: #F1E8FA;
+        }
+
+        .method-icon {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          width: 52px;
+          height: 52px;
+          margin-bottom: 12px;
+          border-radius: 14px;
+          background: var(--assessment-purple-light);
+          color: var(--assessment-purple);
+        }
+
+        .method-card strong {
+          color: var(--assessment-purple-dark);
+          font-size: 15px;
+        }
+
+        .method-card p {
+          max-width: 270px;
+          margin: 7px 0 12px;
+          color: var(--assessment-muted);
+          font-size: 12px;
+          line-height: 1.5;
+        }
+
+        .method-button {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 8px;
+          padding: 9px 15px;
+          border: none;
+          border-radius: 8px;
+          background: var(--assessment-purple);
+          color: #FFFFFF;
+          font-size: 13px;
+          font-weight: 700;
+          cursor: pointer;
+        }
+
+        .method-button:hover {
+          background: var(--assessment-purple-dark);
+        }
+
+        .method-button:disabled {
+          opacity: 0.6;
+          cursor: not-allowed;
+        }
+
+        .camera-container {
+          position: relative;
+          width: 100%;
+          max-width: 560px;
+          margin: 16px auto 0;
+          overflow: hidden;
+          border-radius: 14px;
+          background: #1D1723;
+        }
+
+        .camera-video {
+          display: block;
+          width: 100%;
+          max-height: 470px;
+          object-fit: cover;
+          transform: scaleX(-1);
+        }
+
+        .camera-guide {
+          position: absolute;
+          inset: 0;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          pointer-events: none;
+        }
+
+        .face-guide {
+          width: min(55%, 235px);
+          height: min(72%, 335px);
+          border: 3px solid rgba(255,255,255,0.9);
+          border-radius: 48% 48% 44% 44%;
+          box-shadow: 0 0 0 999px rgba(15, 10, 20, 0.22);
+        }
+
+        .camera-guide-text {
+          position: absolute;
+          bottom: 18px;
+          padding: 8px 13px;
+          border-radius: 20px;
+          background: rgba(32, 20, 43, 0.78);
+          color: #FFFFFF;
+          font-size: 12px;
+          text-align: center;
+        }
+
+        .camera-instructions {
+          display: flex;
+          align-items: flex-start;
+          gap: 8px;
+          max-width: 560px;
+          margin: 12px auto;
+          color: var(--assessment-muted);
+          font-size: 12px;
+          line-height: 1.5;
+        }
+
+        .camera-actions {
+          display: flex;
+          justify-content: center;
+          gap: 10px;
+          flex-wrap: wrap;
+          margin-top: 14px;
+        }
+
+        .camera-capture-button {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 8px;
+          padding: 11px 22px;
+          border: none;
+          border-radius: 9px;
+          background: var(--assessment-purple);
+          color: #FFFFFF;
           font-size: 14px;
-          line-height: 1.6;
+          font-weight: 750;
+          cursor: pointer;
+        }
+
+        .camera-capture-button:hover {
+          background: var(--assessment-purple-dark);
+        }
+
+        .camera-cancel-button {
+          padding: 11px 18px;
+          border: 1px solid var(--assessment-border);
+          border-radius: 9px;
+          background: #FFFFFF;
+          color: var(--assessment-purple-dark);
+          font-size: 13px;
+          font-weight: 700;
+          cursor: pointer;
         }
 
         .upload-area {
@@ -343,36 +760,48 @@ function Assessment() {
           flex-direction: column;
           align-items: center;
           justify-content: center;
-          min-height: 230px;
-          padding: 24px;
-          margin-top: 20px;
-          border: 2px dashed #D8C9E8;
-          border-radius: 14px;
+          min-height: 155px;
+          padding: 16px;
+          margin-top: 12px;
+          border: 2px dashed #CDB6E3;
+          border-radius: 12px;
           text-align: center;
-          background: #FAF8FC;
+          background: var(--assessment-purple-soft);
+          transition: border-color 0.2s, background 0.2s;
+        }
+
+        .upload-area:hover {
+          border-color: var(--assessment-purple);
+          background: #F1E8FA;
         }
 
         .upload-icon {
-          color: #76558F;
-          margin-bottom: 12px;
+          color: var(--assessment-purple);
+          margin-bottom: 7px;
+        }
+
+        .upload-area strong {
+          color: var(--assessment-purple-dark);
+          font-size: 14px;
         }
 
         .upload-button {
           display: inline-flex;
           align-items: center;
-          gap: 9px;
-          margin-top: 16px;
-          padding: 12px 22px;
+          gap: 8px;
+          margin-top: 10px;
+          padding: 9px 17px;
           border: none;
-          border-radius: 9px;
-          background: #76558F;
+          border-radius: 8px;
+          background: var(--assessment-purple);
           color: #FFFFFF;
-          font-weight: 600;
+          font-size: 13px;
+          font-weight: 700;
           cursor: pointer;
         }
 
         .upload-button:hover {
-          background: #604174;
+          background: var(--assessment-purple-dark);
         }
 
         .assessment-file-input {
@@ -381,50 +810,63 @@ function Assessment() {
 
         .image-preview {
           position: relative;
-          max-width: 380px;
-          margin: 20px auto 0;
+          max-width: 360px;
+          margin: 12px auto 0;
+          padding: 9px;
+          border: 1px solid var(--assessment-border);
+          border-radius: 12px;
+          background: var(--assessment-purple-soft);
         }
 
         .image-preview img {
           display: block;
           width: 100%;
-          max-height: 380px;
+          max-height: 300px;
           object-fit: contain;
-          border-radius: 12px;
-          background: #F5F1F8;
+          border-radius: 9px;
+          background: #F1EAF8;
         }
 
         .remove-image {
           position: absolute;
-          top: 10px;
-          right: 10px;
+          top: 15px;
+          right: 15px;
           display: flex;
           align-items: center;
           justify-content: center;
-          width: 34px;
-          height: 34px;
-          border: none;
+          width: 31px;
+          height: 31px;
+          border: 1px solid var(--assessment-border);
           border-radius: 50%;
           background: #FFFFFF;
-          color: #35283F;
+          color: var(--assessment-purple-dark);
           cursor: pointer;
+        }
+
+        .remove-image:hover {
+          background: var(--assessment-purple-light);
         }
 
         .assessment-primary-button {
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          gap: 9px;
+          gap: 8px;
           width: 100%;
-          margin-top: 22px;
-          padding: 15px;
+          margin-top: 14px;
+          padding: 11px;
           border: none;
-          border-radius: 10px;
-          background: #76558F;
+          border-radius: 9px;
+          background: var(--assessment-purple);
           color: #FFFFFF;
-          font-size: 15px;
-          font-weight: 700;
+          font-size: 14px;
+          font-weight: 750;
           cursor: pointer;
+          transition: background 0.2s;
+        }
+
+        .assessment-primary-button:hover:not(:disabled) {
+          background: var(--assessment-purple-dark);
         }
 
         .assessment-primary-button:disabled {
@@ -433,128 +875,186 @@ function Assessment() {
         }
 
         .assessment-result {
-          margin-top: 24px;
-          padding: 24px;
-          border: 1px solid #D8C9E8;
-          border-radius: 14px;
-          background: #FAF8FC;
+          margin-top: 14px;
+          padding: 17px;
+          border: 1px solid var(--assessment-border);
+          border-radius: 12px;
+          background: var(--assessment-purple-soft);
         }
 
         .result-type {
-          margin: 12px 0;
-          color: #76558F;
-          font-size: 30px;
+          margin: 7px 0;
+          color: var(--assessment-purple-dark);
+          font-size: 25px;
           font-weight: 800;
         }
 
         .probability-row {
-          margin-top: 18px;
+          margin-top: 12px;
         }
 
         .probability-label {
           display: flex;
           justify-content: space-between;
           gap: 12px;
-          margin-bottom: 7px;
-          font-size: 14px;
+          margin-bottom: 5px;
+          font-size: 13px;
+          color: var(--assessment-text);
+        }
+
+        .probability-label strong {
+          color: var(--assessment-purple-dark);
         }
 
         .probability-track {
-          height: 10px;
+          height: 8px;
           overflow: hidden;
           border-radius: 20px;
-          background: #E8E0EF;
+          background: #E6D9F1;
         }
 
         .probability-fill {
           height: 100%;
           border-radius: 20px;
-          background: #76558F;
+          background: var(--assessment-purple);
+          transition: width 0.4s ease;
         }
 
-        .concerns-grid {
+        .concerns-grid,
+        .regions-grid {
           display: grid;
           grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 12px;
-          margin-top: 18px;
+          gap: 8px;
+          margin-top: 12px;
         }
 
-        .concern-option {
+        .concern-option,
+        .region-option {
           display: flex;
           align-items: center;
-          gap: 9px;
-          padding: 13px;
-          border: 1px solid #E8E0EF;
-          border-radius: 9px;
-          color: #35283F;
+          gap: 8px;
+          padding: 10px;
+          border: 1px solid var(--assessment-border);
+          border-radius: 8px;
+          background: #FFFFFF;
+          color: var(--assessment-text);
+          font-size: 13px;
           cursor: pointer;
+          transition: background 0.2s, border-color 0.2s;
         }
 
-        .concern-option input {
-          accent-color: #76558F;
+        .concern-option:hover,
+        .region-option:hover {
+          border-color: var(--assessment-purple);
+          background: var(--assessment-purple-soft);
+        }
+
+        .concern-option input,
+        .region-option input {
+          width: 15px;
+          height: 15px;
+          accent-color: var(--assessment-purple);
+          cursor: pointer;
         }
 
         .assessment-notes {
           width: 100%;
-          min-height: 100px;
+          min-height: 75px;
           box-sizing: border-box;
-          padding: 13px;
-          margin-top: 16px;
-          border: 1px solid #E8E0EF;
-          border-radius: 9px;
+          padding: 10px;
+          margin-top: 10px;
+          border: 1px solid var(--assessment-border);
+          border-radius: 8px;
+          background: #FFFFFF;
+          color: var(--assessment-text);
           font: inherit;
+          font-size: 13px;
           resize: vertical;
+          outline: none;
+        }
+
+        .assessment-notes:focus {
+          border-color: var(--assessment-purple);
+          box-shadow: 0 0 0 3px rgba(112, 66, 160, 0.12);
+        }
+
+        .assessment-notes::placeholder {
+          color: #A195AC;
         }
 
         .assessment-message {
           display: flex;
           align-items: flex-start;
-          gap: 9px;
-          padding: 13px;
-          margin: 16px 0;
-          border-radius: 9px;
-          font-size: 14px;
+          gap: 8px;
+          padding: 10px;
+          margin: 12px 0;
+          border-radius: 8px;
+          font-size: 13px;
           line-height: 1.5;
         }
 
         .assessment-error {
-          background: #FFF0F0;
+          border: 1px solid #F0CACA;
+          background: #FFF1F1;
           color: #A52D36;
         }
 
         .assessment-success {
-          background: #EDF8F0;
+          border: 1px solid #C9E6D1;
+          background: #EFF8F1;
           color: #246B3A;
         }
 
         .assessment-disclaimer {
-          margin-top: 22px;
-          color: #756A7D;
-          font-size: 12px;
-          line-height: 1.6;
+          margin-top: 12px;
+          margin-bottom: 0;
+          color: var(--assessment-muted);
+          font-size: 11px;
+          line-height: 1.5;
+        }
+
+        .assessment-security {
+          display: flex;
+          align-items: flex-start;
+          gap: 7px;
+          margin-top: 12px;
+          color: var(--assessment-muted);
+          font-size: 11px;
+          line-height: 1.5;
         }
 
         @media (max-width: 600px) {
           .assessment-page {
-            padding: 24px 15px;
+            padding: 16px 12px;
           }
 
           .assessment-card {
-            padding: 20px;
+            padding: 16px;
+            margin-bottom: 12px;
           }
 
           .assessment-heading h1 {
-            font-size: 26px;
+            font-size: 25px;
           }
 
-          .concerns-grid {
+          .concerns-grid,
+          .regions-grid,
+          .method-grid {
             grid-template-columns: 1fr;
+          }
+
+          .upload-area {
+            min-height: 145px;
+          }
+
+          .camera-video {
+            min-height: 300px;
+            object-fit: cover;
           }
         }
       `}</style>
 
       <div className="assessment-container">
-
         <button
           className="assessment-back"
           onClick={() => navigate("/dashboard")}
@@ -565,61 +1065,167 @@ function Assessment() {
 
         <header className="assessment-heading">
           <h1>Skin Assessment</h1>
-
           <p>
-            Upload a clear facial image to receive an AI-assisted
-            estimate of your skin type.
+            Let's understand your skin. Choose how you would
+            like to provide your facial image.
           </p>
         </header>
 
-        <section className="assessment-card">
+        {!preview && !cameraActive && (
+          <section className="assessment-card">
+            <h2>Choose your assessment method</h2>
 
-          <h2>Upload your facial image</h2>
+            <p className="assessment-muted">
+              You can scan your face using your camera or upload
+              an existing photo.
+            </p>
 
-          <p className="assessment-muted">
-            Use a clear, front-facing image with good lighting.
-            Avoid heavy filters and excessive shadows.
-          </p>
+            <div className="method-grid">
+              <div className="method-card">
+                <div className="method-icon">
+                  <ScanFace size={29} />
+                </div>
 
-          {!preview && (
-            <div className="upload-area">
+                <strong>Live Face Scan</strong>
 
-              <Camera
-                className="upload-icon"
-                size={42}
-              />
+                <p>
+                  Activate your camera and position your face
+                  within the on-screen guide.
+                </p>
 
-              <strong>Select your facial image</strong>
+                <button
+                  className="method-button"
+                  onClick={startCamera}
+                  disabled={cameraLoading}
+                >
+                  {cameraLoading ? (
+                    <>
+                      <LoaderCircle size={17} />
+                      Opening Camera...
+                    </>
+                  ) : (
+                    <>
+                      <Camera size={17} />
+                      Start Live Face Scan
+                    </>
+                  )}
+                </button>
+              </div>
 
-              <p className="assessment-muted">
-                JPG, JPEG, PNG or WEBP · Maximum 10 MB
-              </p>
+              <div className="method-card">
+                <div className="method-icon">
+                  <ImagePlus size={29} />
+                </div>
 
-              <label
-                htmlFor="skin-image"
-                className="upload-button"
-              >
-                <Upload size={18} />
-                Choose Image
-              </label>
+                <strong>Upload a Photo</strong>
 
-              <input
-                id="skin-image"
-                className="assessment-file-input"
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                onChange={handleFileSelection}
-              />
+                <p>
+                  Choose a clear, front-facing image from
+                  your device.
+                </p>
 
+                <label
+                  htmlFor="skin-image"
+                  className="method-button"
+                >
+                  <Upload size={17} />
+                  Choose Photo
+                </label>
+
+                <input
+                  id="skin-image"
+                  className="assessment-file-input"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={handleFileSelection}
+                />
+              </div>
             </div>
-          )}
 
-          {preview && (
+            <div className="assessment-security">
+              <ShieldCheck size={16} />
+              <span>
+                Your camera is accessed only after you select
+                Live Face Scan and grant permission.
+              </span>
+            </div>
+          </section>
+        )}
+
+        {cameraActive && (
+          <section className="assessment-card">
+            <h2>Live Face Scan</h2>
+
+            <p className="assessment-muted">
+              Position your face inside the guide. Look directly
+              at the camera and use even lighting.
+            </p>
+
+            <div className="camera-container">
+              <video
+                ref={videoRef}
+                className="camera-video"
+                autoPlay
+                muted
+                playsInline
+              />
+
+              <div className="camera-guide">
+                <div className="face-guide" />
+
+                <div className="camera-guide-text">
+                  Position your face inside the oval
+                </div>
+              </div>
+            </div>
+
+            <div className="camera-instructions">
+              <Sun size={17} />
+              <span>
+                Face a light source, remove anything covering
+                your face and keep your head straight. Avoid
+                strong shadows and beauty filters.
+              </span>
+            </div>
+
+            <div className="camera-actions">
+              <button
+                className="camera-capture-button"
+                onClick={capturePhoto}
+              >
+                <Camera size={18} />
+                Capture Photo
+              </button>
+
+              <button
+                className="camera-cancel-button"
+                onClick={() => {
+                  stopCamera();
+                  setInputMode(null);
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          </section>
+        )}
+
+        {preview && selectedFile && (
+          <section className="assessment-card">
+            <h2>
+              {inputMode === "camera"
+                ? "Captured Facial Image"
+                : "Selected Facial Image"}
+            </h2>
+
+            <p className="assessment-muted">
+              Review your image before sending it to the AI model.
+            </p>
+
             <div className="image-preview">
-
               <img
                 src={preview}
-                alt="Selected facial image preview"
+                alt="Facial image selected for skin assessment"
               />
 
               <button
@@ -628,61 +1234,80 @@ function Assessment() {
                 aria-label="Remove selected image"
                 title="Remove image"
               >
-                <X size={19} />
+                <X size={18} />
               </button>
 
               <p className="assessment-muted">
-                {selectedFile?.name}
+                {selectedFile.name}
               </p>
+            </div>
+
+            <div className="camera-actions">
+              <button
+                className="camera-cancel-button"
+                onClick={resetAssessment}
+              >
+                <RotateCcw size={16} />
+                Start Over
+              </button>
+
+              <button
+                className="camera-cancel-button"
+                onClick={() => {
+                  removeImage();
+                  startCamera();
+                }}
+              >
+                <Camera size={16} />
+                Scan Again
+              </button>
 
               <label
-                htmlFor="skin-image"
-                className="upload-button"
+                htmlFor="replace-skin-image"
+                className="camera-cancel-button"
               >
-                Choose another image
+                <Upload size={16} />
+                Choose Another Photo
               </label>
 
               <input
-                id="skin-image"
+                id="replace-skin-image"
                 className="assessment-file-input"
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
                 onChange={handleFileSelection}
               />
-
             </div>
-          )}
 
-          <button
-            className="assessment-primary-button"
-            onClick={handlePrediction}
-            disabled={!selectedFile || loading}
-          >
-            {loading ? (
-              <>
-                <LoaderCircle size={19} />
-                Analysing Image...
-              </>
-            ) : (
-              <>
-                <ScanFace size={19} />
-                Analyse My Skin
-              </>
-            )}
-          </button>
-
-        </section>
+            <button
+              className="assessment-primary-button"
+              onClick={handlePrediction}
+              disabled={!selectedFile || loading}
+            >
+              {loading ? (
+                <>
+                  <LoaderCircle size={18} />
+                  Analysing Image...
+                </>
+              ) : (
+                <>
+                  <ScanFace size={18} />
+                  Analyse My Skin
+                </>
+              )}
+            </button>
+          </section>
+        )}
 
         {error && (
           <div className="assessment-message assessment-error">
-            <AlertCircle size={19} />
-            {error}
+            <AlertCircle size={18} />
+            <span>{error}</span>
           </div>
         )}
 
         {assessment && (
           <section className="assessment-card">
-
             <h2>Assessment Results</h2>
 
             <p className="assessment-muted">
@@ -690,10 +1315,9 @@ function Assessment() {
             </p>
 
             <div className="assessment-result">
-
               <CheckCircle2
-                size={28}
-                color="#76558F"
+                size={26}
+                color="#7042A0"
               />
 
               <div className="result-type">
@@ -701,7 +1325,7 @@ function Assessment() {
               </div>
 
               <p className="assessment-muted">
-                Confidence probabilities
+                Model prediction probabilities
               </p>
 
               {probabilityEntries.map(([skinType, probability]) => {
@@ -731,7 +1355,6 @@ function Assessment() {
                   </div>
                 );
               })}
-
             </div>
 
             <p className="assessment-disclaimer">
@@ -740,30 +1363,21 @@ function Assessment() {
               Results are estimates and are not a substitute for
               professional dermatological advice.
             </p>
-
           </section>
         )}
 
         {assessment && (
           <section className="assessment-card">
-
             <h2>Skin Concerns</h2>
 
             <p className="assessment-muted">
               Select any concerns you would like to record
-              alongside this assessment.
+              alongside this assessment. These are your own
+              observations, not AI detections.
             </p>
 
             <div className="concerns-grid">
-
-              {[
-                "Acne",
-                "Hyperpigmentation",
-                "Fine lines",
-                "Redness",
-                "Dryness",
-                "Sensitivity",
-              ].map((concern) => (
+              {SKIN_CONCERNS.map((concern) => (
                 <label
                   className="concern-option"
                   key={concern}
@@ -773,12 +1387,54 @@ function Assessment() {
                     checked={concerns.includes(concern)}
                     onChange={() => handleConcernChange(concern)}
                   />
-
                   {concern}
                 </label>
               ))}
-
             </div>
+          </section>
+        )}
+
+        {assessment && (
+          <section className="assessment-card">
+            <h2>Affected Facial Areas</h2>
+
+            <p className="assessment-muted">
+              Select the areas where you experience skin concerns.
+              The facial regions are recorded from your selections,
+              not automatically detected by the AI model.
+            </p>
+
+            <div className="regions-grid">
+              {FACIAL_REGIONS.map((region) => (
+                <label
+                  className="region-option"
+                  key={region.value}
+                >
+                  <input
+                    type="checkbox"
+                    checked={affectedRegions.includes(region.value)}
+                    onChange={() => handleRegionChange(region.value)}
+                  />
+                  {region.label}
+                </label>
+              ))}
+            </div>
+
+            <p className="assessment-disclaimer">
+              Selecting Full face clears the individual areas.
+              You can select individual areas instead.
+            </p>
+          </section>
+        )}
+
+        {assessment && (
+          <section className="assessment-card">
+            <h2>Additional Notes</h2>
+
+            <p className="assessment-muted">
+              Add anything else you would like to remember
+              about this assessment.
+            </p>
 
             <textarea
               className="assessment-notes"
@@ -798,29 +1454,28 @@ function Assessment() {
             >
               {saving ? (
                 <>
-                  <LoaderCircle size={19} />
+                  <LoaderCircle size={18} />
                   Saving Assessment...
                 </>
               ) : saved ? (
                 <>
-                  <CheckCircle2 size={19} />
+                  <CheckCircle2 size={18} />
                   Assessment Saved
                 </>
               ) : (
                 <>
-                  <Save size={19} />
+                  <Save size={18} />
                   Save Assessment
                 </>
               )}
             </button>
-
           </section>
         )}
 
         {success && (
           <div className="assessment-message assessment-success">
-            <CheckCircle2 size={19} />
-            {success}
+            <CheckCircle2 size={18} />
+            <span>{success}</span>
 
             <button
               onClick={() => navigate("/dashboard")}
@@ -843,7 +1498,6 @@ function Assessment() {
           It does not diagnose skin conditions or replace
           professional medical advice.
         </p>
-
       </div>
     </main>
   );

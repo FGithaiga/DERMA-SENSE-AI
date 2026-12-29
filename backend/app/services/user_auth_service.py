@@ -1,9 +1,29 @@
-
+from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.app.models import User
 from backend.app.services.security import hash_password, verify_password
 from backend.app.services.auth_service import create_access_token
+
+
+def is_username_available(db: Session, username: str) -> bool:
+    """
+    Check whether a username is available.
+    Username comparisons are case-insensitive.
+    """
+    username = username.strip().lower()
+
+    if not username:
+        return False
+
+    existing_user = (
+        db.query(User.id)
+        .filter(func.lower(User.username) == username)
+        .first()
+    )
+
+    return existing_user is None
 
 
 def register_user(
@@ -14,29 +34,34 @@ def register_user(
     password: str
 ):
     """
-    Register a new DERMA-SENSE AI user.
+    Register a new user while checking email and username uniqueness.
     """
 
     full_name = full_name.strip()
     username = username.strip().lower()
     email = email.strip().lower()
 
-    # Check for an existing email.
-    existing_email = db.query(User).filter(
-        User.email == email
-    ).first()
+    # Check whether the email already exists.
+    existing_email = (
+        db.query(User.id)
+        .filter(func.lower(User.email) == email)
+        .first()
+    )
 
     if existing_email:
         return None, "email"
 
-    # Check for an existing username, ignoring case.
-    existing_username = db.query(User).filter(
-        User.username.ilike(username)
-    ).first()
+    # Check whether the username already exists.
+    existing_username = (
+        db.query(User.id)
+        .filter(func.lower(User.username) == username)
+        .first()
+    )
 
     if existing_username:
         return None, "username"
 
+    # Hash the password before saving it.
     hashed_password = hash_password(password)
 
     new_user = User(
@@ -51,35 +76,51 @@ def register_user(
     try:
         db.commit()
         db.refresh(new_user)
-    except Exception:
+
+    except IntegrityError:
         db.rollback()
+
+        # Recheck in case another registration happened simultaneously.
+        existing_email = (
+            db.query(User.id)
+            .filter(func.lower(User.email) == email)
+            .first()
+        )
+
+        if existing_email:
+            return None, "email"
+
+        existing_username = (
+            db.query(User.id)
+            .filter(func.lower(User.username) == username)
+            .first()
+        )
+
+        if existing_username:
+            return None, "username"
+
         raise
 
     return new_user, None
 
 
-def authenticate_user(
-    db: Session,
-    username: str,
-    password: str
-):
+def authenticate_user(db: Session, email: str, password: str):
     """
-    Authenticate a user using their username and password.
+    Authenticate a user using email and password.
     """
 
-    username = username.strip().lower()
+    email = email.strip().lower()
 
-    user = db.query(User).filter(
-        User.username.ilike(username)
-    ).first()
+    user = (
+        db.query(User)
+        .filter(func.lower(User.email) == email)
+        .first()
+    )
 
     if not user:
         return None
 
-    if not verify_password(
-        password,
-        user.hashed_password
-    ):
+    if not verify_password(password, user.hashed_password):
         return None
 
     if not user.is_active:
@@ -93,6 +134,4 @@ def create_user_access_token(user: User):
     Generate an access token for an authenticated user.
     """
 
-    return create_access_token({
-        "sub": str(user.id)
-    })
+    return create_access_token({"sub": str(user.id)})

@@ -1,23 +1,9 @@
 
 from pydantic import BaseModel, Field
-from typing import Literal
-
-
-SkinType = Literal[
-    "normal",
-    "dry",
-    "oily",
-    "combination",
-    "combination_normal_oily",
-    "combination_dry_normal"
-]
 
 
 class ProductRecommendationRequest(BaseModel):
-    skin_type: SkinType
-    concerns: list[str] = Field(default_factory=list)
     excluded_ingredients: list[str] = Field(default_factory=list)
-    top_n: int = Field(default=5, ge=1, le=20)
 
 
 class RecommendedProduct(BaseModel):
@@ -25,6 +11,7 @@ class RecommendedProduct(BaseModel):
     product: str
     category: str
     brand: str
+    image_url: str | None = None
     score: int
     reasons: list[str]
     ingredients: list[str]
