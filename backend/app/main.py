@@ -1,7 +1,11 @@
 import os
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+
+from backend.app.database import Base, engine
+from backend.app import models
 
 from backend.app.routes.analysis import router as analysis_router
 from backend.app.routes.chat import router as chat_router
@@ -20,6 +24,21 @@ from backend.app.routes.product_identification import (
 
 APP_VERSION = "1.0.0"
 
+
+# --------------------------------------------------
+# DATABASE INITIALIZATION
+# --------------------------------------------------
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Register models and create missing database tables.
+    Base.metadata.create_all(bind=engine)
+
+    print("DERMA-SENSE AI DATABASE INITIALIZED")
+
+    yield
+
+
 app = FastAPI(
     title="DERMA-SENSE AI API",
     description=(
@@ -27,6 +46,7 @@ app = FastAPI(
         "recommendations, skin progress tracking, and AI assistance."
     ),
     version=APP_VERSION,
+    lifespan=lifespan,
 )
 
 
