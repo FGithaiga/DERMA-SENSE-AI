@@ -12,15 +12,13 @@ from backend.app.models import User
 from backend.app.schemas.auth import (
     UserRegisterRequest,
     UserLoginRequest,
-    UsernameAvailabilityResponse,
     TokenResponse,
     UserResponse
 )
 
 from backend.app.services.user_auth_service import (
     register_user,
-    authenticate_user,
-    is_username_available
+    authenticate_user
 )
 
 from backend.app.services.auth_service import (
@@ -64,40 +62,33 @@ def register(
     request: UserRegisterRequest,
     db: Session = Depends(get_db)
 ):
-    try:
-        user = register_user(db, request)
-        return user
+    user, error = register_user(
+        db=db,
+        full_name=request.full_name,
+        username=request.username,
+        email=request.email,
+        password=request.password
+    )
 
-    except ValueError as error:
+    if error == "email":
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=str(error)
+            detail="An account with this email already exists."
         )
 
-
-# --------------------------------------------------
-# USERNAME AVAILABILITY
-# --------------------------------------------------
-
-@router.get(
-    "/username-availability",
-    response_model=UsernameAvailabilityResponse
-)
-def check_username_availability(
-    username: str,
-    db: Session = Depends(get_db)
-):
-    available = is_username_available(db, username)
-
-    return UsernameAvailabilityResponse(
-        username=username,
-        available=available,
-        message=(
-            "Username is available!"
-            if available
-            else "Username is already taken. Try another."
+    if error == "username":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This username is already taken. Please choose another."
         )
-    )
+
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Unable to create your account."
+        )
+
+    return user
 
 
 # --------------------------------------------------
@@ -114,14 +105,14 @@ def login(
 ):
     user = authenticate_user(
         db,
-        request.username,
+        request.email,
         request.password
     )
 
     if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect username or password."
+            detail="Incorrect email or password."
         )
 
     access_token = create_access_token(
@@ -289,8 +280,6 @@ def delete_my_account(
         )
 
     # Remove private assessment photos after successful commit.
-    # A filesystem cleanup problem must not reverse a committed
-    # database deletion.
     try:
         delete_user_assessment_images(str(user_id))
 

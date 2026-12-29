@@ -8,11 +8,7 @@ function Auth() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const {
-    login,
-    register,
-    checkUsernameAvailability,
-  } = useAuth();
+  const { login, register } = useAuth();
 
   const page = location.pathname === "/register" ? "signup" : "login";
 
@@ -36,9 +32,6 @@ function Auth() {
   );
 
   const [loading, setLoading] = useState(false);
-  const [usernameChecking, setUsernameChecking] = useState(false);
-  const [usernameStatus, setUsernameStatus] = useState("");
-  const [usernameAvailable, setUsernameAvailable] = useState(null);
 
   const usernamePrefixes = [
     "Glow",
@@ -103,11 +96,6 @@ function Auth() {
     setMessageType(type);
   };
 
-  const resetUsernameStatus = () => {
-    setUsernameStatus("");
-    setUsernameAvailable(null);
-  };
-
   const switchPage = (nextPage) => {
     setMessage("");
     setUsername("");
@@ -119,7 +107,6 @@ function Auth() {
     setRememberMe(false);
     setShowPassword(false);
     setShowConfirmPassword(false);
-    resetUsernameStatus();
 
     navigate(nextPage === "signup" ? "/register" : "/login");
   };
@@ -145,65 +132,14 @@ function Auth() {
     );
 
     setUsername(suggestion);
-    resetUsernameStatus();
     setMessage("");
-  };
-
-  // Check username availability with the backend.
-  const handleUsernameCheck = async () => {
-    const value = username.trim();
-
-    if (!value) {
-      resetUsernameStatus();
-      return false;
-    }
-
-    const usernamePattern = /^[a-zA-Z0-9_]{3,30}$/;
-
-    if (!usernamePattern.test(value)) {
-      setUsernameAvailable(false);
-      setUsernameStatus(
-        "Use 3–30 letters, numbers or underscores."
-      );
-      return false;
-    }
-
-    setUsernameChecking(true);
-    setUsernameStatus("Checking username...");
-    setUsernameAvailable(null);
-
-    try {
-      const result = await checkUsernameAvailability(value);
-
-      if (result.available) {
-        setUsernameAvailable(true);
-        setUsernameStatus("Username is available!");
-        return true;
-      }
-
-      setUsernameAvailable(false);
-      setUsernameStatus(
-        "Username is already taken. Try another."
-      );
-
-      return false;
-    } catch (error) {
-      setUsernameAvailable(null);
-      setUsernameStatus(
-        error.message || "Unable to check username availability."
-      );
-
-      return false;
-    } finally {
-      setUsernameChecking(false);
-    }
   };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
     setMessage("");
 
-    if (loading || usernameChecking) return;
+    if (loading) return;
 
     // Registration validation.
     if (page === "signup" && !fullName.trim()) {
@@ -260,15 +196,6 @@ function Auth() {
       if (!agreeTerms) {
         return showFeedback(
           "Please accept the terms to continue."
-        );
-      }
-
-      // Verify username availability before registration.
-      const available = await handleUsernameCheck();
-
-      if (!available) {
-        return showFeedback(
-          "Please choose an available username before creating your account."
         );
       }
     }
@@ -394,11 +321,7 @@ function Auth() {
                       type="text"
                       placeholder="Choose your username"
                       value={username}
-                      onChange={(e) => {
-                        setUsername(e.target.value);
-                        resetUsernameStatus();
-                      }}
-                      onBlur={handleUsernameCheck}
+                      onChange={(e) => setUsername(e.target.value)}
                       autoComplete="username"
                       minLength={3}
                       maxLength={30}
@@ -417,22 +340,6 @@ function Auth() {
                   <small>
                     Use 3–30 letters, numbers or underscores.
                   </small>
-
-                  {usernameStatus && (
-                    <small
-                      role="status"
-                      style={{
-                        color:
-                          usernameAvailable === true
-                            ? "#2e8b57"
-                            : usernameAvailable === false
-                              ? "#c0392b"
-                              : "inherit",
-                      }}
-                    >
-                      {usernameStatus}
-                    </small>
-                  )}
                 </div>
               )}
 
@@ -578,15 +485,15 @@ function Auth() {
               <button
                 type="submit"
                 className="submit-button"
-                disabled={loading || usernameChecking}
+                disabled={loading}
               >
-                {loading || usernameChecking
+                {loading
                   ? "Please wait..."
                   : page === "login"
                     ? "Sign In"
                     : "Create Account"}
 
-                {!loading && !usernameChecking && <span>→</span>}
+                {!loading && <span>→</span>}
               </button>
 
             </form>

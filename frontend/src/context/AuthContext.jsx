@@ -107,25 +107,6 @@ export function AuthProvider({ children }) {
     });
   };
 
-  // Check whether a username is available.
-  const checkUsernameAvailability = useCallback(
-    async (username) => {
-      const normalizedUsername = username.trim();
-
-      if (!normalizedUsername) {
-        throw new Error("Please enter a username.");
-      }
-
-      return apiRequest(
-        `/api/v1/auth/username-availability?username=${encodeURIComponent(normalizedUsername)}`,
-        {
-          method: "GET",
-        }
-      );
-    },
-    []
-  );
-
   // Login using email and password.
   const login = async ({
     email,
@@ -173,7 +154,6 @@ export function AuthProvider({ children }) {
     register,
     login,
     logout,
-    checkUsernameAvailability,
   };
 
   return (
