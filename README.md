@@ -15,35 +15,6 @@ The system is designed to support users with different skin types and skincare c
 
 ---
 
-## Table of Contents
-
-1. [Project Overview](#1-project-overview)
-2. [Problem Statement](#2-problem-statement)
-3. [Project Objectives](#3-project-objectives)
-4. [Key Features](#4-key-features)
-5. [Technology Stack](#5-technology-stack)
-6. [System Architecture](#6-system-architecture)
-7. [Machine Learning Model](#7-machine-learning-model)
-8. [AI Skincare Assistant – Lumi](#8-ai-skincare-assistant--lumi)
-9. [Product Recommendation System](#9-product-recommendation-system)
-10. [Product Identification](#10-product-identification)
-11. [Skin Progress Tracking](#11-skin-progress-tracking)
-12. [Project Structure](#12-project-structure)
-13. [Installation and Setup](#13-installation-and-setup)
-14. [Environment Configuration](#14-environment-configuration)
-15. [Running the Application](#15-running-the-application)
-16. [API Documentation](#16-api-documentation)
-17. [Machine Learning Model Information](#17-machine-learning-model-information)
-18. [Database and Data Management](#18-database-and-data-management)
-19. [Security and Privacy](#19-security-and-privacy)
-20. [Future Improvements](#20-future-improvements)
-21. [Testing](#21-testing)
-22. [Contributing](#22-contributing)
-23. [Disclaimer](#23-disclaimer)
-24. [Author](#24-author)
-
----
-
 # 1. Project Overview
 
 DERMA-SENSE AI is a web-based skincare intelligence platform that uses artificial intelligence and machine learning to help users make more informed skincare decisions.
