@@ -31,6 +31,7 @@ frontend/dist/
 
 # Model artefacts
 *.keras
+!models/derma_sense_skin_type_final.keras
 *.h5
 *.pkl
 *.joblib
